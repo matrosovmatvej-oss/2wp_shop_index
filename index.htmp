@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>2WP Shop</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background: var(--tg-theme-bg-color, #ffffff);
+            color: var(--tg-theme-text-color, #000000);
+            padding: 16px;
+            padding-bottom: 80px;
+        }
+        .product-list {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+        .product-card {
+            background: var(--tg-theme-secondary-bg-color, #f5f5f5);
+            border-radius: 12px;
+            padding: 12px;
+            cursor: pointer;
+            transition: transform 0.1s ease;
+        }
+        .product-card:active {
+            transform: scale(0.98);
+        }
+        .product-img {
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            background: #e0e0e0;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 40px;
+        }
+        .product-title {
+            font-weight: 600;
+            margin-top: 8px;
+            font-size: 14px;
+        }
+        .product-price {
+            color: var(--tg-theme-link-color, #2d7a4b);
+            font-weight: bold;
+            margin-top: 4px;
+            font-size: 16px;
+        }
+        .cart-icon {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: var(--tg-theme-button-color, #2d7a4b);
+            border-radius: 50%;
+            width: 48px;
+            height: 48px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+            cursor: pointer;
+            z-index: 100;
+        }
+        .cart-badge {
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            background: red;
+            color: white;
+            border-radius: 50%;
+            width: 22px;
+            height: 22px;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 200;
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-content {
+            background: var(--tg-theme-bg-color, #fff);
+            width: 90%;
+            max-width: 400px;
+            border-radius: 16px;
+            padding: 20px;
+            max-height: 80%;
+            overflow-y: auto;
+        }
+        .cart-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 12px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid #ccc;
+        }
+        .button {
+            background: var(--tg-theme-button-color, #2d7a4b);
+            color: var(--tg-theme-button-text-color, #fff);
+            border: none;
+            padding: 12px;
+            border-radius: 10px;
+            width: 100%;
+            font-size: 16px;
+            margin-top: 12px;
+            cursor: pointer;
+        }
+        .back-button {
+            background: transparent;
+            border: 1px solid var(--tg-theme-button-color, #2d7a4b);
+            color: var(--tg-theme-button-color, #2d7a4b);
+        }
+        h2 {
+            margin-bottom: 16px;
+            font-size: 20px;
+        }
+        input, select {
+            width: 100%;
+            padding: 10px;
+            margin: 8px 0;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            background: var(--tg-theme-bg-color, #fff);
+            color: var(--tg-theme-text-color, #000);
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <div class="product-list" id="product-list"></div>
+    </div>
+    <div class="cart-icon" id="cart-icon">
+        🛒
+        <span id="cart-count" class="cart-badge" style="display: none;">0</span>
+    </div>
+
+    <!-- Модалка корзины -->
+    <div id="cart-modal" class="modal">
+        <div class="modal-content">
+            <h2>Корзина</h2>
+            <div id="cart-items"></div>
+            <div><strong>Итого: <span id="cart-total">0</span> ₽</strong></div>
+            <button class="button" id="checkout-btn">Оформить заказ</button>
+            <button class="button back-button" id="close-cart">Закрыть</button>
+        </div>
+    </div>
+
+    <!-- Модалка оформления -->
+    <div id="checkout-modal" class="modal">
+        <div class="modal-content">
+            <h2>Оформление заказа</h2>
+            <form id="order-form">
+                <input type="text" id="fullname" placeholder="ФИО *" required>
+                <input type="tel" id="phone" placeholder="Телефон *" required>
+                <select id="delivery">
+                    <option value="СДЭК">СДЭК</option>
+                    <option value="Яндекс">Яндекс</option>
+                    <option value="Курьер по Москве">Курьер по Москве</option>
+                    <option value="Самовывоз (м. Фили)">Самовывоз (м. Фили) - 0 ₽</option>
+                </select>
+                <select id="payment">
+                    <option value="Перевод на карту Т-Банка">Перевод на карту Т-Банка</option>
+                    <option value="Наличные (при самовывозе)">Наличные (при самовывозе)</option>
+                </select>
+                <button type="submit" class="button">Отправить заказ</button>
+                <button type="button" class="button back-button" id="close-checkout">Назад</button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // ---------- ТОВАРЫ ----------
+        const products = [
+            { id: 1, title: "Поло Stone Island", price: 6000, img: "👕", desc: "Хлопок, размер M-XXL" },
+            { id: 2, title: "Футболка Stone Island", price: 5500, img: "👚", desc: "Хлопок, принт" },
+            { id: 3, title: "Винтажный свитер Stone Island", price: 19000, img: "🧥", desc: "Размер L, голубой, 100% хлопок" },
+            { id: 4, title: "Винтажный лонгслив Stone Island", price: 7500, img: "👔", desc: "Размер M, черный" },
+            { id: 5, title: "Свитер Stone Island", price: 19000, img: "🧥", desc: "Размер XL, серый" },
+            { id: 6, title: "Куртка / ветровка Stone Island", price: 32000, img: "🧥", desc: "Размер L, ветровка" }
+        ];
+
+        let cart = [];
+
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+        tg.MainButton.hide();
+
+        function renderProducts() {
+            const container = document.getElementById('product-list');
+            container.innerHTML = '';
+            products.forEach(p => {
+                const card = document.createElement('div');
+                card.className = 'product-card';
+                card.onclick = () => addToCart(p);
+                card.innerHTML = `
+                    <div class="product-img">${p.img}</div>
+                    <div class="product-title">${p.title}</div>
+                    <div class="product-price">${p.price.toLocaleString()} ₽</div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function addToCart(product) {
+            const existing = cart.find(item => item.id === product.id);
+            if (existing) {
+                existing.quantity++;
+            } else {
+                cart.push({ ...product, quantity: 1 });
+            }
+            updateCartUI();
+            tg.showPopup({ title: "Добавлено", message: `${product.title} добавлен в корзину`, buttons: [{ type: "ok" }] });
+        }
+
+        function updateCartUI() {
+            const count = cart.reduce((sum, item) => sum + item.quantity, 0);
+            const badge = document.getElementById('cart-count');
+            if (count > 0) {
+                badge.style.display = 'flex';
+                badge.innerText = count;
+            } else {
+                badge.style.display = 'none';
+            }
+        }
+
+        function showCart() {
+            const modal = document.getElementById('cart-modal');
+            const itemsDiv = document.getElementById('cart-items');
+            const totalSpan = document.getElementById('cart-total');
+            if (cart.length === 0) {
+                itemsDiv.innerHTML = '<p>Корзина пуста</p>';
+                totalSpan.innerText = '0';
+            } else {
+                itemsDiv.innerHTML = '';
+                let total = 0;
+                cart.forEach(item => {
+                    total += item.price * item.quantity;
+                    const div = document.createElement('div');
+                    div.className = 'cart-item';
+                    div.innerHTML = `
+                        <span>${item.title} x${item.quantity}</span>
+                        <span>${(item.price * item.quantity).toLocaleString()} ₽</span>
+                        <button class="remove-item" data-id="${item.id}">🗑️</button>
+                    `;
+                    itemsDiv.appendChild(div);
+                });
+                totalSpan.innerText = total.toLocaleString();
+                document.querySelectorAll('.remove-item').forEach(btn => {
+                    btn.onclick = (e) => {
+                        const id = parseInt(btn.dataset.id);
+                        cart = cart.filter(item => item.id !== id);
+                        showCart();
+                        updateCartUI();
+                    };
+                });
+            }
+            modal.style.display = 'flex';
+        }
+
+        function showCheckout() {
+            if (cart.length === 0) {
+                tg.showPopup({ title: "Ошибка", message: "Корзина пуста", buttons: [{ type: "ok" }] });
+                return;
+            }
+            document.getElementById('cart-modal').style.display = 'none';
+            document.getElementById('checkout-modal').style.display = 'flex';
+        }
+
+        async function submitOrder(event) {
+            event.preventDefault();
+            const fullname = document.getElementById('fullname').value.trim();
+            const phone = document.getElementById('phone').value.trim();
+            const delivery = document.getElementById('delivery').value;
+            const payment = document.getElementById('payment').value;
+            if (!fullname || !phone) {
+                tg.showPopup({ title: "Ошибка", message: "Заполните ФИО и телефон", buttons: [{ type: "ok" }] });
+                return;
+            }
+            const order = {
+                fullname,
+                phone,
+                delivery,
+                payment,
+                items: cart.map(item => ({ id: item.id, title: item.title, price: item.price, quantity: item.quantity })),
+                total: cart.reduce((sum, i) => sum + i.price * i.quantity, 0),
+                date: new Date().toISOString(),
+                userId: tg.initDataUnsafe?.user?.id || null
+            };
+            tg.sendData(JSON.stringify(order));
+            tg.close();
+        }
+
+        document.getElementById('cart-icon').onclick = showCart;
+        document.getElementById('close-cart').onclick = () => document.getElementById('cart-modal').style.display = 'none';
+        document.getElementById('checkout-btn').onclick = showCheckout;
+        document.getElementById('close-checkout').onclick = () => document.getElementById('checkout-modal').style.display = 'none';
+        document.getElementById('order-form').addEventListener('submit', submitOrder);
+
+        renderProducts();
+        updateCartUI();
+        tg.ready();
+    </script>
+</body>
+</html>
